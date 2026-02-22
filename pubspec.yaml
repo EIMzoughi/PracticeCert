@@ -1,0 +1,45 @@
+name: cert_exam_app
+description: "A modern Flutter certification exam practice app with offline-first architecture"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # State Management
+  flutter_riverpod: ^2.5.1
+  
+  # Local Storage
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  
+  # PDF & File Handling
+  syncfusion_flutter_pdf: ^25.1.35
+  csv: ^6.0.0
+  path_provider: ^2.1.2
+  file_picker: ^8.0.0
+  
+  # Utilities
+  intl: ^0.19.0
+  uuid: ^4.3.3
+  
+  # UI
+  google_fonts: ^6.1.0
+  
+  cupertino_icons: ^1.0.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  hive_generator: ^2.0.1
+  build_runner: ^2.4.8
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/SAA_Combined.json
