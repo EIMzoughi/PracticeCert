@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/app_constants.dart';
 import '../providers/exam_providers.dart';
 import 'exam_setup_screen.dart';
 
@@ -46,7 +47,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         
         final certType = certTypes.isNotEmpty 
             ? certTypes.first 
-            : 'AWS Solutions Architect Associate';
+            : AppConstants.examName;
             
         print('Navigating to exam setup with: $certType');
         
@@ -66,7 +67,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
             builder: (context) => const ExamSetupScreen(
-              certificationType: 'AWS Solutions Architect Associate',
+              certificationType: AppConstants.examName,
             ),
           ),
         );

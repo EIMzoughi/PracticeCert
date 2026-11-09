@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../data/repositories/question_repository.dart';
-import '../../data/repositories/exam_repository.dart';
-import '../../data/models/question_model.dart';
-import '../../data/models/exam_attempt_model.dart';
-import '../../data/models/exam_config_model.dart';
 import 'package:uuid/uuid.dart';
 
-// Repository providers
+import '../../data/models/exam_attempt_model.dart';
+import '../../data/models/exam_config_model.dart';
+import '../../data/models/question_bank.dart';
+import '../../data/repositories/exam_repository.dart';
+import '../../data/repositories/question_repository.dart';
+import '../../data/services/question_selection.dart';
+
+// Repository providers (overridden in main.dart with initialised instances)
 final questionRepositoryProvider = Provider<QuestionRepository>((ref) {
   return QuestionRepository();
 });
@@ -31,24 +33,36 @@ final currentQuestionIndexProvider = StateProvider<int>((ref) => 0);
 final examTimerProvider = StateProvider<int>((ref) => 0);
 
 // Questions for current exam session
-final currentExamQuestionsProvider = StateProvider<List<QuestionModel>>((ref) => []);
+final currentExamQuestionsProvider = StateProvider<List<Question>>((ref) => []);
 
-// User answers for current session (question ID -> selected answer index)
-final userAnswersProvider = StateProvider<Map<String, int>>((ref) => {});
+// User answers for current session (question ID -> selected option keys)
+final userAnswersProvider =
+    StateProvider<Map<String, Set<String>>>((ref) => {});
 
 // Flagged questions in current session
 final flaggedQuestionsProvider = StateProvider<Set<String>>((ref) => {});
 
+/// Filters chosen on the exam setup screen.
+final questionFilterProvider =
+    StateProvider<QuestionFilter>((ref) => const QuestionFilter());
+
+/// Quiz-eligible questions matching the current filter.
+final filteredQuestionsProvider = Provider<List<Question>>((ref) {
+  final repo = ref.watch(questionRepositoryProvider);
+  final filter = ref.watch(questionFilterProvider);
+  return filter.apply(repo.quizQuestions);
+});
+
 /// Provider for getting all certification types
 final certificationTypesProvider = FutureProvider<List<String>>((ref) async {
   final repo = ref.watch(questionRepositoryProvider);
-  return repo.getAllCertificationTypes();
+  return repo.isLoaded ? [repo.examName] : <String>[];
 });
 
-/// Provider for getting question count by certification
+/// Number of quiz-eligible questions for a certification
 final questionCountProvider = Provider.family<int, String>((ref, certificationType) {
   final repo = ref.watch(questionRepositoryProvider);
-  return repo.getQuestionCount(certificationType);
+  return certificationType == repo.examName ? repo.quizQuestions.length : 0;
 });
 
 /// Provider for exam history
@@ -68,30 +82,20 @@ final startExamProvider = Provider<Future<void> Function(ExamConfigModel)>((ref)
   return (ExamConfigModel config) async {
     final questionRepo = ref.read(questionRepositoryProvider);
     final examRepo = ref.read(examRepositoryProvider);
-    
-    // Get questions based on configuration
-    final questions = questionRepo.getRandomQuestions(
-      certificationType: config.certificationType,
+
+    final pool = config.filter.apply(questionRepo.quizQuestions);
+    final questions = drawQuestions(
+      pool: pool,
       count: config.questionCount,
-      difficulty: config.difficultyFilter,
-      tags: config.tagFilters,
+      domains: questionRepo.domains,
+      weightByDomain: config.weightByDomain,
       shuffle: config.shuffleQuestions,
     );
-    
+
     if (questions.isEmpty) {
-      throw Exception('No questions available for this certification type');
+      throw Exception('No questions match the selected filters');
     }
-    
-    // Shuffle options if requested
-    if (config.shuffleOptions) {
-      for (final question in questions) {
-        // Note: In a real implementation, you'd need to shuffle options
-        // while maintaining the correct answer index
-        // This is a simplified version
-      }
-    }
-    
-    // Create exam attempt
+
     final attempt = ExamAttemptModel(
       id: const Uuid().v4(),
       startedAt: DateTime.now(),
@@ -100,37 +104,34 @@ final startExamProvider = Provider<Future<void> Function(ExamConfigModel)>((ref)
       totalQuestions: questions.length,
       questionIds: questions.map((q) => q.id).toList(),
       userAnswers: [],
-      timeLimitSeconds: config.timeLimitMinutes != null 
-          ? config.timeLimitMinutes! * 60 
+      timeLimitSeconds: config.timeLimitMinutes != null
+          ? config.timeLimitMinutes! * 60
           : null,
       passThreshold: config.passThreshold,
     );
-    
-    // Save attempt
+
     await examRepo.saveAttempt(attempt);
-    
-    // Update providers
+
     ref.read(examConfigProvider.notifier).state = config;
     ref.read(currentExamAttemptProvider.notifier).state = attempt;
     ref.read(currentExamQuestionsProvider.notifier).state = questions;
     ref.read(currentQuestionIndexProvider.notifier).state = 0;
     ref.read(userAnswersProvider.notifier).state = {};
     ref.read(flaggedQuestionsProvider.notifier).state = {};
-    
-    // Set timer if timed exam
+
     if (config.timeLimitMinutes != null) {
       ref.read(examTimerProvider.notifier).state = config.timeLimitMinutes! * 60;
     }
   };
 });
 
-/// Submit an answer for the current question
-final submitAnswerProvider = Provider<void Function(String, int)>((ref) {
-  return (String questionId, int selectedAnswerIndex) {
+/// Submit an answer (set of option keys) for a question
+final submitAnswerProvider = Provider<void Function(String, Set<String>)>((ref) {
+  return (String questionId, Set<String> selectedKeys) {
     final answers = ref.read(userAnswersProvider);
     ref.read(userAnswersProvider.notifier).state = {
       ...answers,
-      questionId: selectedAnswerIndex,
+      questionId: Set.unmodifiable(selectedKeys),
     };
   };
 });
@@ -140,13 +141,13 @@ final toggleFlagProvider = Provider<void Function(String)>((ref) {
   return (String questionId) {
     final flagged = ref.read(flaggedQuestionsProvider);
     final newFlagged = Set<String>.from(flagged);
-    
+
     if (newFlagged.contains(questionId)) {
       newFlagged.remove(questionId);
     } else {
       newFlagged.add(questionId);
     }
-    
+
     ref.read(flaggedQuestionsProvider.notifier).state = newFlagged;
   };
 });
@@ -158,50 +159,44 @@ final completeExamProvider = Provider<Future<ExamAttemptModel> Function()>((ref)
     if (attempt == null) {
       throw Exception('No active exam attempt');
     }
-    
+
     final questions = ref.read(currentExamQuestionsProvider);
     final userAnswers = ref.read(userAnswersProvider);
     final flagged = ref.read(flaggedQuestionsProvider);
     final config = ref.read(examConfigProvider);
-    
-    // Build user answers list
+
     final List<UserAnswer> answers = [];
     for (final question in questions) {
-      final selectedIndex = userAnswers[question.id];
-      if (selectedIndex != null) {
+      final selected = userAnswers[question.id];
+      if (selected != null) {
         answers.add(UserAnswer(
           questionId: question.id,
-          selectedAnswerIndex: selectedIndex,
-          isCorrect: question.isCorrect(selectedIndex),
+          selectedKeys: selected.toList()..sort(),
+          isCorrect: question.isAnswerCorrect(selected),
           wasFlagged: flagged.contains(question.id),
           answeredAt: DateTime.now(),
         ));
       }
     }
-    
-    // Calculate time taken
+
     final timeTaken = DateTime.now().difference(attempt.startedAt).inSeconds;
-    
-    // Determine if passed
+
     final correctCount = answers.where((a) => a.isCorrect).length;
     final scorePercentage = (correctCount / questions.length) * 100;
     final passed = scorePercentage >= (config?.passThreshold ?? 70);
-    
-    // Update attempt
+
     final completedAttempt = attempt.copyWith(
       completedAt: DateTime.now(),
       userAnswers: answers,
       timeTakenSeconds: timeTaken,
       passed: passed,
     );
-    
-    // Save to repository
+
     final examRepo = ref.read(examRepositoryProvider);
     await examRepo.updateAttempt(completedAttempt);
-    
-    // Update provider
+
     ref.read(currentExamAttemptProvider.notifier).state = completedAttempt;
-    
+
     return completedAttempt;
   };
 });

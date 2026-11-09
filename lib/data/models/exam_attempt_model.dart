@@ -7,26 +7,50 @@ part 'exam_attempt_model.g.dart';
 class UserAnswer {
   @HiveField(0)
   final String questionId;
-  
+
+  /// Legacy single-answer index (0 = A). Only present on attempts saved by
+  /// older app versions; new answers use [selectedKeys].
   @HiveField(1)
-  final int selectedAnswerIndex;
-  
+  final int? selectedAnswerIndex;
+
   @HiveField(2)
   final bool isCorrect;
-  
+
   @HiveField(3)
   final bool wasFlagged;
-  
+
   @HiveField(4)
   final DateTime answeredAt;
 
+  /// Option keys the user selected, e.g. ["A", "C"].
+  @HiveField(5)
+  final List<String> selectedKeys;
+
   UserAnswer({
     required this.questionId,
-    required this.selectedAnswerIndex,
+    this.selectedAnswerIndex,
+    List<String>? selectedKeys,
     required this.isCorrect,
     this.wasFlagged = false,
     required this.answeredAt,
-  });
+  }) : selectedKeys = selectedKeys ??
+            (selectedAnswerIndex != null
+                ? [String.fromCharCode(65 + selectedAnswerIndex)]
+                : const []);
+
+  UserAnswer copyWith({
+    String? questionId,
+    List<String>? selectedKeys,
+  }) {
+    return UserAnswer(
+      questionId: questionId ?? this.questionId,
+      selectedAnswerIndex: selectedAnswerIndex,
+      selectedKeys: selectedKeys ?? this.selectedKeys,
+      isCorrect: isCorrect,
+      wasFlagged: wasFlagged,
+      answeredAt: answeredAt,
+    );
+  }
 }
 
 /// Data model for tracking an exam attempt

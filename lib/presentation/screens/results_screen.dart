@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/exam_attempt_model.dart';
-import '../providers/exam_providers.dart';
 import '../theme/app_theme.dart';
 import 'home_screen.dart';
 
@@ -16,7 +15,6 @@ class ResultsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final questions = ref.watch(currentExamQuestionsProvider);
     final scorePercentage = attempt.scorePercentage;
     final passed = attempt.isPassed;
 

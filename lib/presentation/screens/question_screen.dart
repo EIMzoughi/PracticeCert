@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import '../providers/exam_providers.dart';
-import '../../data/models/question_model.dart';
+import '../../data/models/question_bank.dart';
 import '../theme/app_theme.dart';
+import '../widgets/question_widgets.dart';
 import 'results_screen.dart';
 
 /// Main question screen for both practice and mock exam modes
@@ -16,8 +17,9 @@ class QuestionScreen extends ConsumerStatefulWidget {
 
 class _QuestionScreenState extends ConsumerState<QuestionScreen> {
   Timer? _timer;
-  int? _selectedAnswerIndex;
-  bool _showExplanation = false;
+
+  /// Option keys currently ticked for the visible question (not yet submitted).
+  Set<String> _selectedKeys = {};
 
   @override
   void initState() {
@@ -66,6 +68,9 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
     final isPracticeMode = config?.isPracticeMode ?? true;
     final hasAnswered = userAnswers.containsKey(currentQuestion.id);
     final isFlagged = flagged.contains(currentQuestion.id);
+    // Practice mode reveals the answer once submitted and locks the question.
+    final showExplanation = isPracticeMode && hasAnswered;
+    final canSubmit = _selectedKeys.length == currentQuestion.selectCount;
 
     return PopScope(
       canPop: false,
@@ -135,7 +140,9 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'Question ${currentIndex + 1}',
+                                      'Question ${currentIndex + 1}  ·  '
+                                      '${currentQuestion.domain}  ·  '
+                                      '${currentQuestion.difficulty.label}',
                                       style: Theme.of(context).textTheme.bodyMedium,
                                     ),
                                   ),
@@ -153,12 +160,21 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
                               ),
                               const SizedBox(height: 16),
                               Text(
-                                currentQuestion.questionText,
+                                currentQuestion.question,
                                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
+                              if (currentQuestion.isMultiple) ...[
+                                const SizedBox(height: 12),
+                                SelectCountHint(
+                                  selectCount: currentQuestion.selectCount,
+                                  selectedCount: showExplanation
+                                      ? userAnswers[currentQuestion.id]!.length
+                                      : _selectedKeys.length,
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -167,19 +183,16 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
                       const SizedBox(height: 16),
 
                       // Answer options
-                      ...List.generate(
-                        currentQuestion.options.length,
-                        (index) => _buildOptionCard(
+                      for (final option in currentQuestion.options)
+                        _buildOptionCard(
                           context,
                           currentQuestion,
-                          index,
-                          hasAnswered,
-                          isPracticeMode,
+                          option,
+                          showExplanation,
                         ),
-                      ),
 
                       // Explanation (practice mode only, after answering)
-                      if (isPracticeMode && hasAnswered && _showExplanation) ...[
+                      if (showExplanation) ...[
                         const SizedBox(height: 24),
                         _buildExplanationCard(context, currentQuestion),
                       ],
@@ -209,11 +222,9 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
                         child: const Text('Previous'),
                       ),
                     const Spacer(),
-                    if (!hasAnswered || !isPracticeMode)
+                    if (!showExplanation)
                       ElevatedButton(
-                        onPressed: _selectedAnswerIndex != null
-                            ? _submitAnswer
-                            : null,
+                        onPressed: canSubmit ? _submitAnswer : null,
                         child: Text(
                           currentIndex == questions.length - 1
                               ? 'Finish'
@@ -241,32 +252,35 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
 
   Widget _buildOptionCard(
     BuildContext context,
-    QuestionModel question,
-    int index,
-    bool hasAnswered,
-    bool isPracticeMode,
+    Question question,
+    AnswerOption option,
+    bool showExplanation,
   ) {
-    final userAnswers = ref.watch(userAnswersProvider);
-    final selectedIndex = userAnswers[question.id];
-    final isSelected = _selectedAnswerIndex == index || 
-                       (hasAnswered && selectedIndex == index);
-    final isCorrect = question.correctAnswerIndex == index;
-    
+    final submitted = ref.watch(userAnswersProvider)[question.id];
+    final isSelected = showExplanation
+        ? (submitted?.contains(option.key) ?? false)
+        : _selectedKeys.contains(option.key);
+    final isCorrect = question.correctAnswers.contains(option.key);
+    final primary = Theme.of(context).colorScheme.primary;
+
     Color? cardColor;
     Color? borderColor;
-    
-    if (isPracticeMode && hasAnswered && _showExplanation) {
+
+    if (showExplanation) {
       if (isCorrect) {
         cardColor = AppTheme.accentGreen.withOpacity(0.1);
         borderColor = AppTheme.accentGreen;
-      } else if (isSelected && !isCorrect) {
+      } else if (isSelected) {
         cardColor = AppTheme.accentRed.withOpacity(0.1);
         borderColor = AppTheme.accentRed;
       }
     } else if (isSelected) {
-      cardColor = Theme.of(context).colorScheme.primary.withOpacity(0.1);
-      borderColor = Theme.of(context).colorScheme.primary;
+      cardColor = primary.withOpacity(0.1);
+      borderColor = primary;
     }
+
+    final VoidCallback? onTap =
+        showExplanation ? null : () => _toggleOption(question, option.key);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -279,53 +293,58 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
         ),
       ),
       child: InkWell(
-        onTap: (!hasAnswered || !isPracticeMode)
-            ? () {
-                setState(() {
-                  _selectedAnswerIndex = index;
-                });
-              }
-            : null,
+        onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           child: Row(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isSelected
-                      ? (borderColor ?? Theme.of(context).colorScheme.primary)
-                      : Colors.transparent,
-                  border: Border.all(
-                    color: borderColor ?? Theme.of(context).colorScheme.outline,
-                    width: 2,
+              if (question.isMultiple)
+                Checkbox(
+                  value: isSelected,
+                  onChanged: onTap == null ? null : (_) => onTap(),
+                  activeColor: borderColor ?? primary,
+                )
+              else
+                // Radio-style indicator; the whole card handles the tap.
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Icon(
+                    isSelected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: isSelected
+                        ? (borderColor ?? primary)
+                        : Theme.of(context).colorScheme.outline,
                   ),
                 ),
-                child: Center(
-                  child: Text(
-                    String.fromCharCode(65 + index), // A, B, C, D, E
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : null,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+              Text(
+                '${option.key}.',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyLarge
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  question.options[index],
-                  style: Theme.of(context).textTheme.bodyLarge,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    option.text,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
                 ),
               ),
-              if (isPracticeMode && hasAnswered && _showExplanation && isCorrect)
-                const Icon(Icons.check_circle, color: AppTheme.accentGreen),
-              if (isPracticeMode && hasAnswered && _showExplanation && 
-                  isSelected && !isCorrect)
-                const Icon(Icons.cancel, color: AppTheme.accentRed),
+              if (showExplanation && isCorrect)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Icon(Icons.check_circle, color: AppTheme.accentGreen),
+                ),
+              if (showExplanation && isSelected && !isCorrect)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Icon(Icons.cancel, color: AppTheme.accentRed),
+                ),
             ],
           ),
         ),
@@ -333,10 +352,25 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
     );
   }
 
-  Widget _buildExplanationCard(BuildContext context, QuestionModel question) {
-    final userAnswers = ref.watch(userAnswersProvider);
-    final selectedIndex = userAnswers[question.id];
-    final isCorrect = selectedIndex == question.correctAnswerIndex;
+  void _toggleOption(Question question, String key) {
+    setState(() {
+      if (question.isMultiple) {
+        final next = Set<String>.of(_selectedKeys);
+        if (!next.remove(key)) next.add(key);
+        _selectedKeys = next;
+      } else {
+        _selectedKeys = {key};
+      }
+    });
+  }
+
+  Widget _buildExplanationCard(BuildContext context, Question question) {
+    final selected =
+        ref.watch(userAnswersProvider)[question.id] ?? const <String>{};
+    final isCorrect = question.isAnswerCorrect(selected);
+    final parts = question.explanationParts;
+    final hasBadge =
+        VerificationBadge.infoFor(question.verificationStatus) != null;
 
     return Card(
       color: isCorrect
@@ -354,14 +388,29 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
                   color: isCorrect ? AppTheme.accentGreen : AppTheme.accentRed,
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  isCorrect ? 'Correct!' : 'Incorrect',
-                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    color: isCorrect ? AppTheme.accentGreen : AppTheme.accentRed,
+                Expanded(
+                  child: Text(
+                    isCorrect ? 'Correct!' : 'Incorrect',
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      color: isCorrect ? AppTheme.accentGreen : AppTheme.accentRed,
+                    ),
                   ),
                 ),
+                VerificationBadge(status: question.verificationStatus),
               ],
             ),
+            const SizedBox(height: 8),
+            Text(
+              'Correct answer: ${question.correctAnswers.join(', ')}',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            if (hasBadge) ...[
+              const SizedBox(height: 12),
+              VerificationDetails(question: question),
+            ],
             const SizedBox(height: 16),
             const Divider(),
             const SizedBox(height: 16),
@@ -372,10 +421,15 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              question.explanation,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
+            if (parts.body.isNotEmpty)
+              Text(
+                parts.body,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            if (parts.reviewerNote != null) ...[
+              const SizedBox(height: 16),
+              ReviewerNoteBox(note: parts.reviewerNote!),
+            ],
           ],
         ),
       ),
@@ -383,25 +437,29 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
   }
 
   void _submitAnswer() {
-    if (_selectedAnswerIndex == null) return;
-
     final questions = ref.read(currentExamQuestionsProvider);
     final currentIndex = ref.read(currentQuestionIndexProvider);
     final currentQuestion = questions[currentIndex];
+    if (_selectedKeys.length != currentQuestion.selectCount) return;
     final config = ref.read(examConfigProvider);
 
-    // Save answer
-    ref.read(submitAnswerProvider)(currentQuestion.id, _selectedAnswerIndex!);
+    ref.read(submitAnswerProvider)(currentQuestion.id, _selectedKeys);
 
-    // In practice mode, show explanation immediately
-    if (config?.isPracticeMode ?? true) {
-      setState(() {
-        _showExplanation = true;
-      });
-    } else {
-      // In mock mode, move to next question automatically
+    // Practice mode: the explanation appears because the question is now
+    // answered. Mock mode: move straight on.
+    if (!(config?.isPracticeMode ?? true)) {
       _nextQuestion();
     }
+  }
+
+  /// Moves to [index] and restores any answer already given there.
+  void _goTo(int index) {
+    final questions = ref.read(currentExamQuestionsProvider);
+    ref.read(currentQuestionIndexProvider.notifier).state = index;
+    final saved = ref.read(userAnswersProvider)[questions[index].id];
+    setState(() {
+      _selectedKeys = saved == null ? {} : Set<String>.of(saved);
+    });
   }
 
   void _nextQuestion() {
@@ -409,11 +467,7 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
     final currentIndex = ref.read(currentQuestionIndexProvider);
 
     if (currentIndex < questions.length - 1) {
-      ref.read(currentQuestionIndexProvider.notifier).state = currentIndex + 1;
-      setState(() {
-        _selectedAnswerIndex = null;
-        _showExplanation = false;
-      });
+      _goTo(currentIndex + 1);
     } else {
       // Last question - complete exam
       _completeExam();
@@ -423,11 +477,7 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
   void _previousQuestion() {
     final currentIndex = ref.read(currentQuestionIndexProvider);
     if (currentIndex > 0) {
-      ref.read(currentQuestionIndexProvider.notifier).state = currentIndex - 1;
-      setState(() {
-        _selectedAnswerIndex = null;
-        _showExplanation = false;
-      });
+      _goTo(currentIndex - 1);
     }
   }
 
@@ -447,7 +497,7 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error completing exam: $e'),

@@ -18,7 +18,8 @@ class UserAnswerAdapter extends TypeAdapter<UserAnswer> {
     };
     return UserAnswer(
       questionId: fields[0] as String,
-      selectedAnswerIndex: fields[1] as int,
+      selectedAnswerIndex: fields[1] as int?,
+      selectedKeys: (fields[5] as List?)?.cast<String>(),
       isCorrect: fields[2] as bool,
       wasFlagged: fields[3] as bool,
       answeredAt: fields[4] as DateTime,
@@ -28,7 +29,7 @@ class UserAnswerAdapter extends TypeAdapter<UserAnswer> {
   @override
   void write(BinaryWriter writer, UserAnswer obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.questionId)
       ..writeByte(1)
@@ -38,7 +39,9 @@ class UserAnswerAdapter extends TypeAdapter<UserAnswer> {
       ..writeByte(3)
       ..write(obj.wasFlagged)
       ..writeByte(4)
-      ..write(obj.answeredAt);
+      ..write(obj.answeredAt)
+      ..writeByte(5)
+      ..write(obj.selectedKeys);
   }
 
   @override

@@ -1,0 +1,277 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/saa-c03-question-bank.schema.json",
+  "title": "SAA-C03 question bank",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "exam",
+    "generated_at",
+    "question_count",
+    "questions"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "exam": {
+      "type": "string"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "question_count": {
+      "type": "integer"
+    },
+    "domains": {
+      "type": "array"
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/question"
+      }
+    }
+  },
+  "definitions": {
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "original_question_number",
+        "domain",
+        "domain_id",
+        "topic",
+        "difficulty",
+        "question_type",
+        "select_count",
+        "question",
+        "options",
+        "correct_answers",
+        "explanation",
+        "keywords",
+        "services",
+        "source",
+        "verification_status",
+        "correction_notes",
+        "flags",
+        "related_questions"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^SAA-C03-Q[0-9]{4}$"
+        },
+        "original_question_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "domain": {
+          "enum": [
+            "Design Secure Architectures",
+            "Design Resilient Architectures",
+            "Design High-Performing Architectures",
+            "Design Cost-Optimized Architectures"
+          ]
+        },
+        "domain_id": {
+          "enum": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 2
+        },
+        "difficulty": {
+          "enum": [
+            "easy",
+            "medium",
+            "hard"
+          ]
+        },
+        "question_type": {
+          "enum": [
+            "single",
+            "multiple"
+          ]
+        },
+        "select_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "question": {
+          "type": "string",
+          "minLength": 20
+        },
+        "options": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "text"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[A-H]$"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "correct_answers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-H]$"
+          },
+          "uniqueItems": true
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "object",
+          "required": [
+            "question_file",
+            "question_ref",
+            "answer_source",
+            "explanation_source"
+          ],
+          "properties": {
+            "question_file": {
+              "type": "string"
+            },
+            "question_ref": {
+              "type": "string"
+            },
+            "question_file_line": {
+              "type": "integer"
+            },
+            "solution_file": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "solution_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "solution_file_line": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "answer_source": {
+              "enum": [
+                "solution_file",
+                "reviewer_correction",
+                "reviewer",
+                "none"
+              ]
+            },
+            "explanation_source": {
+              "enum": [
+                "solution_file",
+                "reviewer",
+                "solution_file+reviewer"
+              ]
+            },
+            "original_explanation": {
+              "type": "string"
+            }
+          }
+        },
+        "verification_status": {
+          "enum": [
+            "verified",
+            "corrected",
+            "disputed",
+            "reviewer_proposed",
+            "unverifiable"
+          ]
+        },
+        "correction_notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "detail",
+              "certainty"
+            ],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "certainty": {
+                "enum": [
+                  "verified",
+                  "uncertain",
+                  "reviewer_assessed"
+                ]
+              },
+              "field": {
+                "type": "string"
+              },
+              "original_answer": {
+                "type": "array"
+              },
+              "alternative_answer": {
+                "type": "array"
+              },
+              "reference": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "related_questions": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

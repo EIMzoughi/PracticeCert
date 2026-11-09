@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/exam_providers.dart';
 import 'exam_setup_screen.dart';
-import 'import_screen.dart';
-import 'simple_json_import_screen.dart';
 import 'history_screen.dart';
 
 /// Home screen - Main entry point of the app
@@ -102,42 +100,6 @@ class HomeScreen extends ConsumerWidget {
               const SizedBox(height: 24),
               
               // Action buttons
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ImportScreen(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Import Questions'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.all(20),
-                ),
-              ),
-              
-              const SizedBox(height: 12),
-              
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SimpleJsonImportScreen(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.code),
-                label: const Text('Import JSON (Combined Format)'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.all(20),
-                ),
-              ),
-              
-              const SizedBox(height: 12),
-              
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.push(
@@ -289,12 +251,12 @@ class HomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              'No Questions Yet',
+              'Questions Unavailable',
               style: Theme.of(context).textTheme.displaySmall,
             ),
             const SizedBox(height: 8),
             Text(
-              'Import your first question bank to get started',
+              'The bundled question bank could not be loaded.',
               style: Theme.of(context).textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),

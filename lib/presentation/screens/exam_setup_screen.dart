@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/exam_config_model.dart';
 import '../../core/constants/app_constants.dart';
 import '../providers/exam_providers.dart';
+import '../widgets/question_filter_panel.dart';
 import 'question_screen.dart';
 
 /// Exam setup screen - Configure exam parameters before starting
@@ -24,14 +25,18 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
   bool _isTimed = false;
   int _timeLimitMinutes = AppConstants.defaultMockExamDuration;
   bool _shuffleQuestions = true;
-  bool _shuffleOptions = true;
+  bool _weightByDomain = false;
   int _passThreshold = AppConstants.defaultPassThreshold;
   bool _isLoading = false;
 
   @override
   Widget build(BuildContext context) {
-    final questionCount = ref.watch(questionCountProvider(widget.certificationType));
-    final maxQuestions = questionCount;
+    final totalQuestions =
+        ref.watch(questionCountProvider(widget.certificationType));
+    // Questions that pass the current filters.
+    final maxQuestions = ref.watch(filteredQuestionsProvider).length;
+    final effectiveCount = _effectiveCount(maxQuestions);
+    final sliderMin = maxQuestions < 10 ? 1 : 10;
 
     return Scaffold(
       appBar: AppBar(
@@ -56,7 +61,7 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '$maxQuestions questions available',
+                        '$totalQuestions questions available',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
@@ -90,6 +95,16 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
 
               const SizedBox(height: 24),
 
+              // Filters
+              Text(
+                'Filters',
+                style: Theme.of(context).textTheme.displaySmall,
+              ),
+              const SizedBox(height: 12),
+              const QuestionFilterPanel(),
+
+              const SizedBox(height: 24),
+
               // Question count
               Text(
                 'Number of Questions',
@@ -106,7 +121,7 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '$_questionCount questions',
+                            '$effectiveCount questions',
                             style: Theme.of(context).textTheme.bodyLarge,
                           ),
                           Text(
@@ -115,21 +130,40 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
                           ),
                         ],
                       ),
-                      Slider(
-                        value: _questionCount.toDouble(),
-                        min: 10,
-                        max: maxQuestions.toDouble(),
-                        divisions: ((maxQuestions - 10) / 5).floor(),
-                        label: _questionCount.toString(),
-                        onChanged: (value) {
-                          setState(() {
-                            _questionCount = value.toInt();
-                          });
-                        },
-                      ),
+                      if (maxQuestions > sliderMin)
+                        Slider(
+                          value: effectiveCount.toDouble(),
+                          min: sliderMin.toDouble(),
+                          max: maxQuestions.toDouble(),
+                          divisions: maxQuestions - sliderMin,
+                          label: effectiveCount.toString(),
+                          onChanged: (value) {
+                            setState(() {
+                              _questionCount = value.round();
+                            });
+                          },
+                        ),
                     ],
                   ),
                 ),
+              ),
+
+              SwitchListTile(
+                title: Text(
+                  'Weight by exam domain',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                subtitle: Text(
+                  'Draw questions in proportion to the official domain '
+                  'weights (${ref.watch(questionRepositoryProvider).domains.map((d) => '${d.examWeightPercent}%').join(' / ')})',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                value: _weightByDomain,
+                onChanged: (value) {
+                  setState(() {
+                    _weightByDomain = value;
+                  });
+                },
               ),
 
               const SizedBox(height: 24),
@@ -218,23 +252,6 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
                 },
               ),
 
-              SwitchListTile(
-                title: Text(
-                  'Shuffle Options',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-                subtitle: Text(
-                  'Randomize answer choices',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                value: _shuffleOptions,
-                onChanged: (value) {
-                  setState(() {
-                    _shuffleOptions = value;
-                  });
-                },
-              ),
-
               const SizedBox(height: 12),
 
               Card(
@@ -268,7 +285,8 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
 
               // Start button
               ElevatedButton(
-                onPressed: _isLoading ? null : _startExam,
+                onPressed:
+                    _isLoading || maxQuestions == 0 ? null : _startExam,
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.all(20),
                 ),
@@ -363,20 +381,26 @@ class _ExamSetupScreenState extends ConsumerState<ExamSetupScreen> {
     );
   }
 
+  /// Requested question count, limited to what the filters leave available.
+  int _effectiveCount(int available) =>
+      available == 0 ? 0 : _questionCount.clamp(1, available);
+
   Future<void> _startExam() async {
     setState(() {
       _isLoading = true;
     });
 
     try {
+      final available = ref.read(filteredQuestionsProvider).length;
       final config = ExamConfigModel(
         certificationType: widget.certificationType,
         examMode: _examMode,
-        questionCount: _questionCount,
+        questionCount: _effectiveCount(available),
         timeLimitMinutes: _isTimed ? _timeLimitMinutes : null,
         shuffleQuestions: _shuffleQuestions,
-        shuffleOptions: _shuffleOptions,
         passThreshold: _passThreshold,
+        filter: ref.read(questionFilterProvider),
+        weightByDomain: _weightByDomain,
       );
 
       // Start the exam

@@ -1,25 +1,91 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:io';
 
+import 'package:cert_exam_app/data/models/exam_config_model.dart';
+import 'package:cert_exam_app/data/models/question_bank.dart';
+import 'package:cert_exam_app/data/services/question_bank_loader.dart';
+import 'package:cert_exam_app/presentation/providers/exam_providers.dart';
+import 'package:cert_exam_app/presentation/screens/question_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cert_exam_app/main.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('App smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CertExamApp(),
-      ),
-    );
+  final bank = QuestionBankLoader.parse(
+      File('saa_c03_questions.json').readAsStringSync());
 
-    // Verify that the app starts
-    expect(find.text('Cert Exam Practice'), findsOneWidget);
+  Widget practiceScreen(Question q) => ProviderScope(
+        overrides: [
+          examConfigProvider.overrideWith((ref) => ExamConfigModel(
+                certificationType: bank.exam,
+                examMode: 'practice',
+                questionCount: 1,
+                passThreshold: 70,
+              )),
+          currentExamQuestionsProvider.overrideWith((ref) => [q]),
+        ],
+        child: const MaterialApp(home: QuestionScreen()),
+      );
+
+  Future<void> tapOption(WidgetTester tester, String key) async {
+    final finder = find.text('$key.');
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pump();
+  }
+
+  ElevatedButton finishButton(WidgetTester tester) =>
+      tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Finish'));
+
+  testWidgets('multiple-select: checkboxes, hint, exact count to submit',
+      (tester) async {
+    final q = bank.quizEligibleQuestions.firstWhere(
+        (q) => q.selectCount == 2 && q.verificationStatus == VerificationStatus.verified);
+    await tester.pumpWidget(practiceScreen(q));
+
+    expect(find.byType(Checkbox), findsNWidgets(q.options.length));
+    expect(find.textContaining('Select 2'), findsOneWidget);
+    expect(finishButton(tester).onPressed, isNull);
+
+    await tapOption(tester, q.correctAnswers[0]);
+    expect(finishButton(tester).onPressed, isNull, reason: 'only 1 of 2 picked');
+
+    await tapOption(tester, q.correctAnswers[1]);
+    expect(finishButton(tester).onPressed, isNotNull);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish'));
+    await tester.pump();
+    expect(find.text('Correct!'), findsOneWidget);
+    expect(find.text('Explanation'), findsOneWidget);
+  });
+
+  testWidgets('single-select uses radios; disputed badge shows notes',
+      (tester) async {
+    final q = bank.quizEligibleQuestions
+        .firstWhere((q) => q.isDisputed && !q.isMultiple);
+    await tester.pumpWidget(practiceScreen(q));
+
+    expect(find.byType(Checkbox), findsNothing);
+    expect(find.byIcon(Icons.radio_button_unchecked),
+        findsNWidgets(q.options.length));
+
+    await tapOption(tester, q.correctAnswers.single);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish'));
+    await tester.pump();
+
+    expect(find.text('Disputed'), findsWidgets);
+    expect(find.text(q.correctionNotes.first.detail.trim()), findsOneWidget);
+  });
+
+  testWidgets('reviewer note is shown as its own section', (tester) async {
+    final q = bank.quizEligibleQuestions
+        .firstWhere((q) => q.explanationParts.reviewerNote != null && !q.isMultiple);
+    await tester.pumpWidget(practiceScreen(q));
+
+    await tapOption(tester, q.correctAnswers.single);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish'));
+    await tester.pump();
+
+    expect(find.text('Reviewer note'), findsOneWidget);
+    expect(find.text(q.explanationParts.reviewerNote!), findsOneWidget);
   });
 }
