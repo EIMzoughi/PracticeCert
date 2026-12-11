@@ -329,9 +329,31 @@ class _QuestionScreenState extends ConsumerState<QuestionScreen> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    option.text,
-                    style: Theme.of(context).textTheme.bodyLarge,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        option.text,
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                      if (showExplanation &&
+                          (option.explanation?.trim().isNotEmpty ?? false)) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          option.explanation!.trim(),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(
+                                color: isCorrect
+                                    ? AppTheme.accentGreen
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),

@@ -61,6 +61,22 @@ void main() {
             reason: q.id);
       }
     });
+
+    test('every option of quiz-eligible questions explains why it is right or wrong',
+        () {
+      final problems = <String>[];
+      for (final q in bank.quizEligibleQuestions) {
+        for (final o in q.options) {
+          final text = o.explanation?.trim() ?? '';
+          final expected =
+              q.correctAnswers.contains(o.key) ? 'Correct.' : 'Incorrect.';
+          if (!text.startsWith(expected)) {
+            problems.add('${q.id}${o.key}: should start with "$expected"');
+          }
+        }
+      }
+      expect(problems, isEmpty, reason: problems.take(20).join('\n'));
+    });
   });
 
   group('exclusion by flag', () {

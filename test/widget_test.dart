@@ -81,6 +81,23 @@ void main() {
     }
   });
 
+  testWidgets('option explanations appear only after answering', (tester) async {
+    final q = bank.questions.firstWhere((q) => q.id == 'SAA-C03-Q0001');
+    await tester.pumpWidget(practiceScreen(q));
+
+    for (final o in q.options) {
+      expect(find.text(o.explanation!), findsNothing, reason: o.key);
+    }
+
+    await tapOption(tester, q.correctAnswers.single);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Finish'));
+    await tester.pump();
+
+    for (final o in q.options) {
+      expect(find.text(o.explanation!), findsOneWidget, reason: o.key);
+    }
+  });
+
   testWidgets('reviewer note is shown as its own section', (tester) async {
     final q = bank.quizEligibleQuestions
         .firstWhere((q) => q.explanationParts.reviewerNote != null && !q.isMultiple);

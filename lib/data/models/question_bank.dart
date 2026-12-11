@@ -151,11 +151,15 @@ class AnswerOption {
   final String key;
   final String text;
 
-  const AnswerOption({required this.key, required this.text});
+  /// Why this option is correct or wrong for its question.
+  final String? explanation;
+
+  const AnswerOption({required this.key, required this.text, this.explanation});
 
   factory AnswerOption.fromJson(Map<String, dynamic> json) => AnswerOption(
         key: json['key'] as String,
         text: json['text'] as String,
+        explanation: json['explanation'] as String?,
       );
 }
 

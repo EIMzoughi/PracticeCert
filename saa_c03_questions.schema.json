@@ -127,6 +127,10 @@
               },
               "text": {
                 "type": "string"
+              },
+              "explanation": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
