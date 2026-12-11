@@ -7,6 +7,9 @@ library;
 /// Flag value that marks a question as unusable in quizzes (no option text).
 const String kMissingOptionsFlag = 'missing_options';
 
+/// Correction-note type that records a credible alternative answer.
+const String kAnswerDisputedNote = 'answer_disputed';
+
 enum Difficulty {
   easy,
   medium,
@@ -312,6 +315,12 @@ class Question {
   bool get isQuizEligible => !flags.contains(kMissingOptionsFlag);
 
   bool get isDisputed => verificationStatus == VerificationStatus.disputed;
+
+  /// Notes explaining why the answer is disputed (shown to learners).
+  /// Other correction notes are audit history and are not displayed.
+  List<CorrectionNote> get disputeNotes => correctionNotes
+      .where((n) => n.type == kAnswerDisputedNote)
+      .toList();
 
   /// Correct only if the selection equals [correctAnswers] exactly
   /// (same keys, any order, no extras, nothing missing).

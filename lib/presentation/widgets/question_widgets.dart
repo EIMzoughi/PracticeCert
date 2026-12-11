@@ -75,8 +75,8 @@ class VerificationBadge extends StatelessWidget {
   }
 }
 
-/// One-line description under the badge, plus correction note details for
-/// disputed questions.
+/// One-line description under the badge, plus the dispute note(s) for
+/// disputed questions (other correction notes are audit history, not shown).
 class VerificationDetails extends StatelessWidget {
   final Question question;
 
@@ -88,7 +88,7 @@ class VerificationDetails extends StatelessWidget {
     if (info == null) return const SizedBox.shrink();
 
     final details = question.isDisputed
-        ? question.correctionNotes
+        ? question.disputeNotes
             .map((n) => n.detail.trim())
             .where((d) => d.isNotEmpty)
             .toList()

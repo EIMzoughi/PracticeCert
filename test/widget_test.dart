@@ -73,7 +73,12 @@ void main() {
     await tester.pump();
 
     expect(find.text('Disputed'), findsWidgets);
-    expect(find.text(q.correctionNotes.first.detail.trim()), findsOneWidget);
+    expect(q.disputeNotes, isNotEmpty);
+    expect(find.text(q.disputeNotes.first.detail.trim()), findsOneWidget);
+    // Audit-history notes (e.g. metadata changes) must not be shown.
+    for (final n in q.correctionNotes.where((n) => n.type != kAnswerDisputedNote)) {
+      expect(find.text(n.detail.trim()), findsNothing, reason: n.type);
+    }
   });
 
   testWidgets('reviewer note is shown as its own section', (tester) async {
